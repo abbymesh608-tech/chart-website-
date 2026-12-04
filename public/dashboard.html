@@ -10,9 +10,10 @@
       background: #0d1526; border: 1px solid #243149; border-radius: 10px;
       padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
     }
-    .tier-card.locked { opacity: 0.6; }
+    .tier-card.locked { opacity: 0.8; }
     .tier-info h4 { margin: 0 0 5px 0; color: var(--text); }
-    .tier-info p { margin: 0; font-size: 0.85rem; color: var(--green); font-weight: bold; }
+    .tier-info p { margin: 0; font-size: 0.85rem; color: var(--muted); }
+    .tier-price { font-size: 1.1rem; font-weight: bold; color: var(--green); margin-top: 4px; display: block;}
     .btn-sm { padding: 8px 12px; font-size: 0.85rem; width: auto; margin: 0; border-radius: 8px; }
     .client-list { margin-top: 15px; padding: 15px; background: rgba(34, 197, 94, 0.05); border: 1px solid rgba(34, 197, 94, 0.2); border-radius: 10px;}
     .client-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #243149; }
@@ -27,47 +28,52 @@
     </div>
     
     <div style="background: #0d1526; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px solid #243149;">
-      <p class="small muted" style="margin: 0 0 5px 0;">Current Daily Earning Limit</p>
+      <p class="small muted" style="margin: 0 0 5px 0;">Your Daily Earning Limit</p>
       <p style="font-size: 1.8rem; font-weight: bold; color: var(--green); margin: 0;" id="dailyLimit">KES 0.00</p>
     </div>
 
-    <h3 style="font-size: 1rem; margin-top: 20px;">Unlock Tiers</h3>
+    <h3 style="font-size: 1rem; margin-top: 20px;">Unlock Client Tiers</h3>
+    <p class="small muted" style="margin-bottom: 15px;">Choose a tier, make the payment, and enter your M-Pesa code to unlock the clients.</p>
     
     <div id="tiersContainer">
       <!-- Tier 1 -->
       <div class="tier-card locked" id="tier-1">
         <div class="tier-info">
-          <h4>Tier 1: Basic Clients</h4>
-          <p>Earn KES 2,500 / day</p>
+          <h4>1. Basic Clients</h4>
+          <p>Unlock to chat & earn KES 2,500/day</p>
+          <span class="tier-price">Pay KES 350</span>
         </div>
-        <button class="btn btn-sm" onclick="unlockTier(1, 350)">Unlock 350</button>
+        <button class="btn btn-sm" onclick="unlockTier(1, 'https://lipalink.co.ke/pay/?s=51fa553e25ce69cf')">Unlock</button>
       </div>
       
       <!-- Tier 2 -->
       <div class="tier-card locked" id="tier-2">
         <div class="tier-info">
-          <h4>Tier 2: Premium Clients</h4>
-          <p>Earn KES 3,600 / day</p>
+          <h4>2. Premium Clients</h4>
+          <p>Unlock to chat & earn KES 3,600/day</p>
+          <span class="tier-price">Pay KES 550</span>
         </div>
-        <button class="btn btn-sm" onclick="unlockTier(2, 550)">Unlock 550</button>
+        <button class="btn btn-sm" onclick="unlockTier(2, 'https://lipalink.co.ke/pay/?s=f7ce1bdcae1153e1')">Unlock</button>
       </div>
 
       <!-- Tier 3 -->
       <div class="tier-card locked" id="tier-3">
         <div class="tier-info">
-          <h4>Tier 3: VIP Clients</h4>
-          <p>Earn KES 5,200 / day</p>
+          <h4>3. VIP Clients</h4>
+          <p>Unlock to chat & earn KES 5,200/day</p>
+          <span class="tier-price">Pay KES 950</span>
         </div>
-        <button class="btn btn-sm" onclick="unlockTier(3, 950)">Unlock 950</button>
+        <button class="btn btn-sm" onclick="unlockTier(3, 'https://lipalink.co.ke/pay/?s=85dd04eb4845b395')">Unlock</button>
       </div>
 
       <!-- Tier 4 -->
       <div class="tier-card locked" id="tier-4">
         <div class="tier-info">
-          <h4>Tier 4: Elite Clients</h4>
-          <p>Earn KES 7,300 / day</p>
+          <h4>4. Elite Clients</h4>
+          <p>Unlock to chat & earn KES 7,300/day</p>
+          <span class="tier-price">Pay KES 1,299</span>
         </div>
-        <button class="btn btn-sm" onclick="unlockTier(4, 1299)">Unlock 1299</button>
+        <button class="btn btn-sm" onclick="unlockTier(4, 'https://lipalink.co.ke/pay/?s=d1b905fbf39c94b2')">Unlock</button>
       </div>
     </div>
 
@@ -107,18 +113,16 @@
 
       let availableClients = [];
       
-      // Update Tier cards
       for (let i = 1; i <= 4; i++) {
         const card = document.getElementById(`tier-${i}`);
         if (i <= tier) {
           card.classList.remove('locked');
           card.style.borderColor = 'var(--green)';
-          card.querySelector('button').style.display = 'none'; // Hide button if unlocked
+          card.querySelector('button').style.display = 'none';
           availableClients = availableClients.concat(clients[i] || []);
         }
       }
 
-      // Show clients if they have at least Tier 1
       if (tier > 0) {
         document.getElementById('clientsSection').style.display = 'block';
         const list = document.getElementById('clientList');
@@ -131,10 +135,20 @@
       }
     }
 
-    async function unlockTier(tierLevel, price) {
-      const code = prompt(`To unlock this tier, pay KES ${price} to LipaWin and enter your M-Pesa code below:`);
-      if (!code) return;
+    async function unlockTier(tierLevel, paymentLink) {
+      // 1. Open the LipaWin payment link in a new tab
+      window.open(paymentLink, '_blank');
+      
+      // 2. Ask for the code after a slight delay so they can pay
+      setTimeout(() => {
+        const code = prompt("Payment page opened in a new tab.\n\nAfter paying, enter your M-Pesa transaction code here to unlock:");
+        if (!code) return;
+        
+        verifyCode(tierLevel, code);
+      }, 1000);
+    }
 
+    async function verifyCode(tierLevel, code) {
       const res = await fetch('/api/unlock-tier', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -143,10 +157,10 @@
       
       const data = await res.json();
       if (data.ok) {
-        alert('Tier unlocked successfully!');
-        loadDashboard(); // Refresh the page data
+        alert('Success! Tier unlocked. Your new clients are now available.');
+        loadDashboard();
       } else {
-        alert(data.error || 'Failed to unlock');
+        alert(data.error || 'Failed to unlock. Please check the code.');
       }
     }
 
