@@ -3,12 +3,10 @@ import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import path from 'node:path';
 import { db } from './db.js';
-import { stkPush, checkStatus } from './intasend.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const FEE = Number(process.env.REGISTRATION_FEE || 100);
-const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -70,7 +68,9 @@ app.post('/api/login', async (req, res) => {
   if (!ok) return res.status(401).json({ ok: false, errors: ['Wrong email or password.'] });
 
   req.session.userId = user.id;
-  res.json({ ok: true, redirect: user.status === 'active' ? '/success.html' : '/pay.html' });
+  
+  // UPDATED: Redirect to dashboard if active, otherwise to pay page
+  res.json({ ok: true, redirect: user.status === 'active' ? '/dashboard.html' : '/pay.html' });
 });
 
 app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
@@ -82,79 +82,39 @@ app.get('/api/me', requireUser, (req, res) => {
     phone: req.user.phone,
     email: req.user.email,
     status: req.user.status,
-    fee: FEE,
-    mock: false // Set to false so the mock button on the frontend is hidden
+    fee: FEE
   });
 });
 
-/* ---------------- PAYMENT ---------------- */
-app.post('/api/pay', requireUser, async (req, res) => {
-  try {
-    if (req.user.status === 'active') return res.json({ ok: true, alreadyPaid: true });
-
-    const phone = normalizePhone(req.body?.phone || req.user.phone);
-    if (!/^254[71]\d{8}$/.test(phone)) {
-      return res.status(400).json({ ok: false, error: 'Invalid M-Pesa phone number.' });
-    }
-
-    const result = await stkPush({
-      phone,
-      amount: FEE,
-      accountRef: 'REG-' + req.user.id.slice(0, 8)
-    });
-
-    db.createPayment({
-      userId: req.user.id,
-      phone,
-      amount: FEE,
-      checkoutRequestId: result.checkoutRequestId
-    });
-
-    res.json({
-      ok: true,
-      checkoutRequestId: result.checkoutRequestId,
-      message: result.customerMessage
-    });
-  } catch (err) {
-    console.error('Payment error:', err.message);
-    res.status(502).json({ ok: false, error: err.message || 'Could not start payment.' });
+/* ---------------- MANUAL PAYMENT VERIFICATION ---------------- */
+app.post('/api/verify-payment', requireUser, (req, res) => {
+  // Clean up the code entered by the user (make it uppercase, remove spaces)
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  
+  // Basic check: M-Pesa transaction codes are usually 10 characters long
+  if (code.length < 8) {
+    return res.status(400).json({ ok: false, error: 'Please enter a valid M-Pesa transaction code.' });
   }
+
+  // Create a fake transaction ID based on their code so it saves in the database
+  const checkoutId = 'MANUAL-' + code;
+  
+  // Save the payment to the database
+  db.createPayment({
+    userId: req.user.id,
+    phone: req.user.phone,
+    amount: FEE,
+    checkoutRequestId: checkoutId
+  });
+
+  // Mark it as paid, activate the user, and save to data.json
+  db.markPaymentPaid(checkoutId, code);
+
+  // Tell the frontend to redirect to the dashboard
+  res.json({ ok: true, redirect: '/dashboard.html' });
 });
 
-app.get('/api/payment-status', requireUser, async (req, res) => {
-  const payment = db.findPaymentByCheckoutId(String(req.query.checkoutRequestId || ''));
-  if (!payment || payment.userId !== req.user.id) {
-    return res.status(404).json({ ok: false, error: 'Payment not found' });
-  }
-  
-  if (payment.status === 'paid') {
-    return res.json({ ok: true, status: 'paid', receipt: payment.receipt });
-  }
-
-  try {
-    const remote = await checkStatus(payment.checkoutRequestId);
-    const state = (remote.invoice?.state || '').toUpperCase();
-    
-    // IntaSend uses 'COMPLETE' for successful payments
-    if (state === 'COMPLETE') {
-      const updated = db.markPaymentPaid(
-        payment.checkoutRequestId,
-        remote.invoice.mpesa_reference
-      );
-      return res.json({ ok: true, status: 'paid', receipt: updated.receipt });
-    }
-    
-    if (state === 'FAILED') {
-      return res.json({ ok: true, status: 'failed' });
-    }
-  } catch (e) {
-    console.error('Status check failed:', e.message);
-  }
-  
-  // Still waiting for the user to enter their PIN
-  res.json({ ok: true, status: 'pending' });
-});
-
+/* ---------------- START SERVER ---------------- */
 app.listen(PORT, () => {
   console.log(`\n  CHART WITH FOREIGNERS AND EARN`);
   console.log(`  http://localhost:${PORT}`);

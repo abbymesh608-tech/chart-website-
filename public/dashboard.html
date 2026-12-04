@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Chart With Foreigners</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <h2>Welcome, <span id="userName">User</span> 👋</h2>
+    <p class="small muted">You are now a verified member.</p>
+
+    <div style="background: #0d1526; padding: 15px; border-radius: 10px; margin: 20px 0; border: 1px solid #243149;">
+      <p class="small muted" style="margin: 0 0 5px 0;">Wallet Balance</p>
+      <p style="font-size: 1.5rem; font-weight: bold; color: var(--green); margin: 0;">KES 0.00</p>
+    </div>
+
+    <h3 style="font-size: 1rem; margin-top: 20px;">Available Foreigners</h3>
+    <ul class="ticks" style="margin-top: 10px;">
+      <li>Emma from 🇬🇧 (Online) - <a href="#">Start Chat</a></li>
+      <li>John from 🇺🇸 (Online) - <a href="#">Start Chat</a></li>
+      <li>Sophia from 🇨🇦 (Away) - <a href="#">Start Chat</a></li>
+    </ul>
+
+    <button class="btn ghost" id="logoutBtn" style="margin-top: 30px;">Log Out</button>
+  </main>
+
+  <script>
+    // Protect the dashboard: Check if user is logged in and active
+    (async () => {
+      const res = await fetch('/api/me');
+      if (!res.ok) return location.href = '/login.html';
+      
+      const me = await res.json();
+      
+      // If they haven't paid, send them back to the pay page
+      if (me.status !== 'active') {
+        return location.href = '/pay.html';
+      }
+      
+      document.getElementById('userName').textContent = me.name;
+    })();
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.href = '/';
+    });
+  </script>
+</body>
+</html>

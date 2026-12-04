@@ -7,25 +7,65 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="card center">
+  <main class="card">
     <h2>Activate your account</h2>
-    <p class="small muted">Step 2 of 2 — one-time registration fee.</p>
+    <p class="small muted">Pay the one-time KES 100 fee to unlock your dashboard.</p>
 
-    <p class="amount">KES 100</p>
-    <p class="small muted">Pay securely via M-Pesa. You will be redirected to our secure payment gateway.</p>
-
-    <!-- REPLACE THE LINK BELOW WITH YOUR LIPAWIN LINK -->
-    <a href=https://lipalink.co.ke/pay/?s=da24d93dd9eb1f3f class="btn" style="text-decoration: none; display: block; margin-top: 20px;">
-      Pay KES 100 with M-Pesa
+    <!-- STEP 1: GO TO LIPAWIN -->
+    <p class="amount" style="text-align: center;">KES 100</p>
+    <a href="YOUR_LIPAWIN_LINK_HERE" target="_blank" class="btn" style="text-decoration: none; text-align: center;">
+      1. Pay KES 100 via M-Pesa
     </a>
+    <p class="small muted center" style="margin-top: 10px;">(Opens in a new tab)</p>
 
-    <p class="small muted" style="margin-top: 24px;">
-      After completing the payment on M-Pesa, return to this page and click the button below:
-    </p>
-    
-    <a href="/success.html" class="btn ghost" style="text-decoration: none; display: block;">
-      I have paid — Activate My Account
-    </a>
+    <hr style="border-color: #243149; margin: 25px 0;">
+
+    <!-- STEP 2: ENTER CODE -->
+    <form id="verifyForm" novalidate>
+      <label for="code">2. Enter your M-Pesa Transaction Code</label>
+      <input id="code" name="code" type="text" placeholder="e.g. QGX1234ABC" style="text-transform: uppercase;" required>
+      
+      <ul id="errors"></ul>
+      
+      <button class="btn" id="submitBtn" type="submit">Verify & Enter Dashboard</button>
+    </form>
   </main>
+
+  <script>
+    const form = document.getElementById('verifyForm');
+    const errBox = document.getElementById('errors');
+    const btn = document.getElementById('submitBtn');
+    const codeInput = document.getElementById('code');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.innerHTML = '';
+      btn.disabled = true;
+      btn.textContent = 'Verifying…';
+
+      try {
+        const res = await fetch('/api/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: codeInput.value })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          errBox.innerHTML = `<li>${data.error || 'Verification failed.'}</li>`;
+          btn.disabled = false;
+          btn.textContent = 'Verify & Enter Dashboard';
+          return;
+        }
+        
+        // Success! Go to dashboard
+        location.href = '/dashboard.html';
+      } catch {
+        errBox.innerHTML = '<li>Network error — try again.</li>';
+        btn.disabled = false;
+        btn.textContent = 'Verify & Enter Dashboard';
+      }
+    });
+  </script>
 </body>
 </html>
