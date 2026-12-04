@@ -3,7 +3,7 @@ import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import path from 'node:path';
 import { db } from './db.js';
-import { stkPush, mockAutoComplete, MODE } from './mpesa.js';
+import { stkPush, checkStatus } from './intasend.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -83,7 +83,7 @@ app.get('/api/me', requireUser, (req, res) => {
     email: req.user.email,
     status: req.user.status,
     fee: FEE,
-    mock: MODE === 'mock'
+    mock: false // Set to false so the mock button on the frontend is hidden
   });
 });
 
@@ -100,9 +100,7 @@ app.post('/api/pay', requireUser, async (req, res) => {
     const result = await stkPush({
       phone,
       amount: FEE,
-      accountRef: 'REG-' + req.user.id.slice(0, 8),
-      description: 'Account registration fee',
-      callbackUrl: `${BASE_URL}/api/mpesa/callback`
+      accountRef: 'REG-' + req.user.id.slice(0, 8)
     });
 
     db.createPayment({
@@ -112,12 +110,10 @@ app.post('/api/pay', requireUser, async (req, res) => {
       checkoutRequestId: result.checkoutRequestId
     });
 
-    if (MODE === 'mock') mockAutoComplete(result.checkoutRequestId, 6000);
-
     res.json({
       ok: true,
       checkoutRequestId: result.checkoutRequestId,
-      message: result.customerMessage || 'Check your phone and enter your M-Pesa PIN.'
+      message: result.customerMessage
     });
   } catch (err) {
     console.error('Payment error:', err.message);
@@ -125,35 +121,41 @@ app.post('/api/pay', requireUser, async (req, res) => {
   }
 });
 
-app.get('/api/payment-status', requireUser, (req, res) => {
+app.get('/api/payment-status', requireUser, async (req, res) => {
   const payment = db.findPaymentByCheckoutId(String(req.query.checkoutRequestId || ''));
   if (!payment || payment.userId !== req.user.id) {
     return res.status(404).json({ ok: false, error: 'Payment not found' });
   }
-  res.json({ ok: true, status: payment.status, receipt: payment.receipt });
-});
-
-/* ---------------- Safaricom callback (real mode) ---------------- */
-app.post('/api/mpesa/callback', (req, res) => {
-  const cb = req.body?.Body?.stkCallback;
-  if (cb?.ResultCode === 0) {
-    const receipt = (cb.CallbackMetadata?.Item || [])
-      .find(i => i.Name === 'MpesaReceiptNumber')?.Value;
-    db.markPaymentPaid(cb.CheckoutRequestID, receipt);
+  
+  if (payment.status === 'paid') {
+    return res.json({ ok: true, status: 'paid', receipt: payment.receipt });
   }
-  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
-});
 
-/* ---------------- Mock helper (dev only) ---------------- */
-app.post('/api/mock/complete', requireUser, (req, res) => {
-  if (MODE !== 'mock') return res.status(404).json({ ok: false });
-  const p = db.findPaymentByCheckoutId(String(req.body?.checkoutRequestId || ''));
-  if (!p || p.userId !== req.user.id) return res.status(404).json({ ok: false });
-  db.markPaymentPaid(p.checkoutRequestId, 'MOCK' + Date.now());
-  res.json({ ok: true });
+  try {
+    const remote = await checkStatus(payment.checkoutRequestId);
+    const state = (remote.invoice?.state || '').toUpperCase();
+    
+    // IntaSend uses 'COMPLETE' for successful payments
+    if (state === 'COMPLETE') {
+      const updated = db.markPaymentPaid(
+        payment.checkoutRequestId,
+        remote.invoice.mpesa_reference
+      );
+      return res.json({ ok: true, status: 'paid', receipt: updated.receipt });
+    }
+    
+    if (state === 'FAILED') {
+      return res.json({ ok: true, status: 'failed' });
+    }
+  } catch (e) {
+    console.error('Status check failed:', e.message);
+  }
+  
+  // Still waiting for the user to enter their PIN
+  res.json({ ok: true, status: 'pending' });
 });
 
 app.listen(PORT, () => {
   console.log(`\n  CHART WITH FOREIGNERS AND EARN`);
-  console.log(`  http://localhost:${PORT}   (payment mode: ${MODE})\n`);
+  console.log(`  http://localhost:${PORT}`);
 });
