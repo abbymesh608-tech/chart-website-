@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log In — Chart With Foreigners and Earn</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <h2>Log in</h2>
+    <form id="login">
+      <ul id="errors"></ul>
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required>
+      <button class="btn" id="submit" type="submit">Log in</button>
+    </form>
+  </main>
+
+  <script>
+    const form = document.getElementById('login');
+    const errBox = document.getElementById('errors');
+    const btn = document.getElementById('submit');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.innerHTML = '';
+      btn.disabled = true; btn.textContent = 'Logging in…';
+      try {
+        const body = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          errBox.innerHTML = (data.errors || ['Login failed.']).map(m => `<li>${m}</li>`).join('');
+          btn.disabled = false; btn.textContent = 'Log in';
+          return;
+        }
+        location.href = data.redirect;
+      } catch {
+        errBox.innerHTML = '<li>Network error.</li>';
+        btn.disabled = false; btn.textContent = 'Log in';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create Account — Chart With Foreigners and Earn</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <h2>Create your account</h2>
+    <p class="small muted">Step 1 of 2 — your details.</p>
+
+    <form id="signup" novalidate>
+      <ul id="errors"></ul>
+
+      <label for="name">Full name</label>
+      <input id="name" name="name" type="text" placeholder="Jane Wanjiku" required>
+
+      <label for="phone">Phone number (M-Pesa)</label>
+      <input id="phone" name="phone" type="tel" placeholder="0712 345 678" required>
+
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" placeholder="you@example.com" required>
+
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" placeholder="At least 8 characters" required>
+
+      <button class="btn" id="submit" type="submit">Create account</button>
+    </form>
+  </main>
+
+  <script>
+    const form = document.getElementById('signup');
+    const errBox = document.getElementById('errors');
+    const btn = document.getElementById('submit');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.innerHTML = '';
+      btn.disabled = true;
+      btn.textContent = 'Creating account…';
+
+      try {
+        const body = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          errBox.innerHTML = (data.errors || [data.error || 'Signup failed.']).map(m => `<li>${m}</li>`).join('');
+          btn.disabled = false;
+          btn.textContent = 'Create account';
+          return;
+        }
+        location.href = data.redirect;
+      } catch {
+        errBox.innerHTML = '<li>Network error — is the server running?</li>';
+        btn.disabled = false;
+        btn.textContent = 'Create account';
+      }
+    });
+  </script>
+</body>
+</html>

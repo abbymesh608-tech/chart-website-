@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pay Registration — Chart With Foreigners and Earn</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <h2>Activate your account</h2>
+    <p class="small muted">Step 2 of 2 — one-time registration fee.</p>
+
+    <p class="amount" id="amount">KES 100</p>
+    <p class="small muted">Pay via M-Pesa. You will receive a prompt on your phone — enter your PIN to confirm.</p>
+
+    <label for="phone">M-Pesa phone number</label>
+    <input id="phone" type="tel" placeholder="0712 345 678">
+
+    <ul id="errors"></ul>
+    <button class="btn" id="payBtn">Pay KES 100 with M-Pesa</button>
+
+    <div class="status" id="status"></div>
+
+    <div id="mockWrap" style="display:none">
+      <button class="btn ghost" id="mockBtn" style="margin-top:12px">⚡ Simulate successful payment (dev only)</button>
+    </div>
+  </main>
+
+  <script>
+    const phoneEl = document.getElementById('phone');
+    const payBtn = document.getElementById('payBtn');
+    const statusEl = document.getElementById('status');
+    const errBox = document.getElementById('errors');
+    const amountEl = document.getElementById('amount');
+    let checkoutRequestId = null;
+    let pollTimer = null;
+
+    (async function init() {
+      const res = await fetch('/api/me');
+      if (!res.ok) return location.href = '/signup.html';
+      const me = await res.json();
+      if (me.status === 'active') return location.href = '/success.html';
+
+      phoneEl.value = me.phone;
+      amountEl.textContent = 'KES ' + me.fee;
+      document.getElementById('mockWrap').style.display = me.mock ? 'block' : 'none';
+    })();
+
+    payBtn.addEventListener('click', async () => {
+      errBox.innerHTML = '';
+      statusEl.textContent = '';
+      payBtn.disabled = true;
+      payBtn.textContent = 'Sending M-Pesa prompt…';
+
+      try {
+        const res = await fetch('/api/pay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: phoneEl.value })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          errBox.innerHTML = `<li>${data.error || 'Payment could not start.'}</li>`;
+          payBtn.disabled = false;
+          payBtn.textContent = 'Pay KES 100 with M-Pesa';
+          return;
+        }
+
+        checkoutRequestId = data.checkoutRequestId;
+        statusEl.textContent = data.message || 'Check your phone and enter your M-Pesa PIN.';
+        payBtn.textContent = 'Waiting for confirmation…';
+        startPolling();
+      } catch {
+        errBox.innerHTML = '<li>Network error — try again.</li>';
+        payBtn.disabled = false;
+        payBtn.textContent = 'Pay KES 100 with M-Pesa';
+      }
+    });
+
+    function startPolling() {
+      clearInterval(pollTimer);
+      let tries = 0;
+      pollTimer = setInterval(async () => {
+        tries++;
+        if (tries > 60) { clearInterval(pollTimer); return; }
+        try {
+          const res = await fetch('/api/payment-status?checkoutRequestId=' + encodeURIComponent(checkoutRequestId));
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data.status === 'paid') {
+            clearInterval(pollTimer);
+            statusEl.textContent = 'Payment received ✅ Redirecting…';
+            location.href = '/success.html';
+          }
+        } catch { /* keep polling */ }
+      }, 3000);
+    }
+
+    document.getElementById('mockBtn').addEventListener('click', async () => {
+      if (!checkoutRequestId) {
+        errBox.innerHTML = '<li>Click “Pay” first to create a pending payment.</li>';
+        return;
+      }
+      await fetch('/api/mock/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkoutRequestId })
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account Active — Chart With Foreigners and Earn</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card center">
+    <div class="logo">✅</div>
+    <h1>Account Activated</h1>
+    <p class="muted" id="greeting">Welcome aboard.</p>
+    <p class="small muted">Your KES 100 registration fee has been received. You can now chart with foreigners and earn.</p>
+    <a class="btn" href="/">Go to dashboard</a>
+  </main>
+
+  <script>
+    (async () => {
+      const res = await fetch('/api/me');
+      if (!res.ok) return location.href = '/signup.html';
+      const me = await res.json();
+      if (me.status !== 'active') return location.href = '/pay.html';
+      document.getElementById('greeting').textContent = `Welcome, ${me.name}.`;
+    })();
+  </script>
+</body>
+</html>
