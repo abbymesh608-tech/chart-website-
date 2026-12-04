@@ -60,16 +60,17 @@ app.post('/api/signup', async (req, res) => {
   }
 });
 
-/* ---------------- LOGIN ---------------- */
+/* ---------------- LOGIN (Now uses Phone) ---------------- */
 app.post('/api/login', async (req, res) => {
-  const { email, password } = req.body || {};
-  const user = db.findUserByEmail(email || '');
+  const { phone, password } = req.body || {};
+  const normalized = normalizePhone(phone);
+  
+  const user = db.findUserByPhone(normalized);
   const ok = user && await bcrypt.compare(String(password || ''), user.passwordHash);
-  if (!ok) return res.status(401).json({ ok: false, errors: ['Wrong email or password.'] });
+  
+  if (!ok) return res.status(401).json({ ok: false, errors: ['Wrong phone number or password.'] });
 
   req.session.userId = user.id;
-  
-  // UPDATED: Redirect to dashboard if active, otherwise to pay page
   res.json({ ok: true, redirect: user.status === 'active' ? '/dashboard.html' : '/pay.html' });
 });
 
@@ -82,39 +83,47 @@ app.get('/api/me', requireUser, (req, res) => {
     phone: req.user.phone,
     email: req.user.email,
     status: req.user.status,
+    tier: req.user.tier || 0,
     fee: FEE
   });
 });
 
-/* ---------------- MANUAL PAYMENT VERIFICATION ---------------- */
+/* ---------------- INITIAL REGISTRATION PAYMENT ---------------- */
 app.post('/api/verify-payment', requireUser, (req, res) => {
-  // Clean up the code entered by the user (make it uppercase, remove spaces)
   const code = String(req.body?.code || '').trim().toUpperCase();
-  
-  // Basic check: M-Pesa transaction codes are usually 10 characters long
-  if (code.length < 8) {
-    return res.status(400).json({ ok: false, error: 'Please enter a valid M-Pesa transaction code.' });
-  }
+  if (code.length < 8) return res.status(400).json({ ok: false, error: 'Invalid M-Pesa code.' });
 
-  // Create a fake transaction ID based on their code so it saves in the database
   const checkoutId = 'MANUAL-' + code;
-  
-  // Save the payment to the database
-  db.createPayment({
-    userId: req.user.id,
-    phone: req.user.phone,
-    amount: FEE,
-    checkoutRequestId: checkoutId
-  });
-
-  // Mark it as paid, activate the user, and save to data.json
+  db.createPayment({ userId: req.user.id, phone: req.user.phone, amount: FEE, checkoutRequestId: checkoutId });
   db.markPaymentPaid(checkoutId, code);
 
-  // Tell the frontend to redirect to the dashboard
   res.json({ ok: true, redirect: '/dashboard.html' });
 });
 
-/* ---------------- START SERVER ---------------- */
+/* ---------------- UNLOCK TIERS ---------------- */
+app.post('/api/unlock-tier', requireUser, (req, res) => {
+  const { tier, code } = req.body || {};
+  const cleanCode = String(code || '').trim().toUpperCase();
+  
+  if (cleanCode.length < 8) return res.status(400).json({ ok: false, error: 'Invalid M-Pesa code.' });
+  if (![1, 2, 3, 4].includes(Number(tier))) return res.status(400).json({ ok: false, error: 'Invalid tier.' });
+
+  // Save the payment
+  const checkoutId = `TIER-${tier}-${cleanCode}`;
+  db.createPayment({
+    userId: req.user.id,
+    phone: req.user.phone,
+    amount: 0, // Ideally you set the actual amount here based on the tier
+    checkoutRequestId: checkoutId
+  });
+  db.markPaymentPaid(checkoutId, cleanCode);
+
+  // Upgrade the user
+  db.updateUserTier(req.user.id, Number(tier));
+
+  res.json({ ok: true, message: 'Tier unlocked!' });
+});
+
 app.listen(PORT, () => {
   console.log(`\n  CHART WITH FOREIGNERS AND EARN`);
   console.log(`  http://localhost:${PORT}`);

@@ -20,8 +20,10 @@ function persist() {
 
 export const db = {
   findUserById: (id) => state.users.find(u => u.id === id),
+  
   findUserByEmail: (email) =>
     state.users.find(u => u.email === String(email).toLowerCase()),
+    
   findUserByPhone: (phone) => state.users.find(u => u.phone === phone),
 
   createUser({ name, phone, email, passwordHash }) {
@@ -32,10 +34,22 @@ export const db = {
       email: String(email).toLowerCase(),
       passwordHash,
       status: 'pending_payment', // -> 'active' after payment
+      tier: 0, // 0 = no tier unlocked, 1 = 350 unlock, 2 = 550 unlock, etc.
       createdAt: new Date().toISOString()
     };
     state.users.push(user);
     persist();
+    return user;
+  },
+
+  // NEW FUNCTION: Updates the user's tier and activates them
+  updateUserTier(userId, newTier) {
+    const user = state.users.find(u => u.id === userId);
+    if (user) {
+      user.tier = newTier;
+      user.status = 'active'; // Ensure they are active
+      persist();
+    }
     return user;
   },
 
@@ -61,11 +75,14 @@ export const db = {
   markPaymentPaid(checkoutRequestId, receipt) {
     const p = state.payments.find(x => x.checkoutRequestId === checkoutRequestId);
     if (!p || p.status === 'paid') return p;
+    
     p.status = 'paid';
     p.receipt = receipt || null;
     p.paidAt = new Date().toISOString();
+    
     const u = state.users.find(x => x.id === p.userId);
     if (u) u.status = 'active';
+    
     persist();
     return p;
   }

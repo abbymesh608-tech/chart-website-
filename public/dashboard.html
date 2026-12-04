@@ -5,47 +5,157 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard — Chart With Foreigners</title>
   <link rel="stylesheet" href="/style.css">
+  <style>
+    .tier-card {
+      background: #0d1526; border: 1px solid #243149; border-radius: 10px;
+      padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .tier-card.locked { opacity: 0.6; }
+    .tier-info h4 { margin: 0 0 5px 0; color: var(--text); }
+    .tier-info p { margin: 0; font-size: 0.85rem; color: var(--green); font-weight: bold; }
+    .btn-sm { padding: 8px 12px; font-size: 0.85rem; width: auto; margin: 0; border-radius: 8px; }
+    .client-list { margin-top: 15px; padding: 15px; background: rgba(34, 197, 94, 0.05); border: 1px solid rgba(34, 197, 94, 0.2); border-radius: 10px;}
+    .client-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #243149; }
+    .client-item:last-child { border-bottom: none; }
+  </style>
 </head>
 <body>
-  <main class="card">
-    <h2>Welcome, <span id="userName">User</span> 👋</h2>
-    <p class="small muted">You are now a verified member.</p>
-
-    <div style="background: #0d1526; padding: 15px; border-radius: 10px; margin: 20px 0; border: 1px solid #243149;">
-      <p class="small muted" style="margin: 0 0 5px 0;">Wallet Balance</p>
-      <p style="font-size: 1.5rem; font-weight: bold; color: var(--green); margin: 0;">KES 0.00</p>
+  <main class="card" style="max-width: 500px;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h2 style="margin:0;">Hi, <span id="userName">User</span> 👋</h2>
+      <button class="btn ghost btn-sm" id="logoutBtn">Logout</button>
+    </div>
+    
+    <div style="background: #0d1526; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px solid #243149;">
+      <p class="small muted" style="margin: 0 0 5px 0;">Current Daily Earning Limit</p>
+      <p style="font-size: 1.8rem; font-weight: bold; color: var(--green); margin: 0;" id="dailyLimit">KES 0.00</p>
     </div>
 
-    <h3 style="font-size: 1rem; margin-top: 20px;">Available Foreigners</h3>
-    <ul class="ticks" style="margin-top: 10px;">
-      <li>Emma from 🇬🇧 (Online) - <a href="#">Start Chat</a></li>
-      <li>John from 🇺🇸 (Online) - <a href="#">Start Chat</a></li>
-      <li>Sophia from 🇨🇦 (Away) - <a href="#">Start Chat</a></li>
-    </ul>
+    <h3 style="font-size: 1rem; margin-top: 20px;">Unlock Tiers</h3>
+    
+    <div id="tiersContainer">
+      <!-- Tier 1 -->
+      <div class="tier-card locked" id="tier-1">
+        <div class="tier-info">
+          <h4>Tier 1: Basic Clients</h4>
+          <p>Earn KES 2,500 / day</p>
+        </div>
+        <button class="btn btn-sm" onclick="unlockTier(1, 350)">Unlock 350</button>
+      </div>
+      
+      <!-- Tier 2 -->
+      <div class="tier-card locked" id="tier-2">
+        <div class="tier-info">
+          <h4>Tier 2: Premium Clients</h4>
+          <p>Earn KES 3,600 / day</p>
+        </div>
+        <button class="btn btn-sm" onclick="unlockTier(2, 550)">Unlock 550</button>
+      </div>
 
-    <button class="btn ghost" id="logoutBtn" style="margin-top: 30px;">Log Out</button>
+      <!-- Tier 3 -->
+      <div class="tier-card locked" id="tier-3">
+        <div class="tier-info">
+          <h4>Tier 3: VIP Clients</h4>
+          <p>Earn KES 5,200 / day</p>
+        </div>
+        <button class="btn btn-sm" onclick="unlockTier(3, 950)">Unlock 950</button>
+      </div>
+
+      <!-- Tier 4 -->
+      <div class="tier-card locked" id="tier-4">
+        <div class="tier-info">
+          <h4>Tier 4: Elite Clients</h4>
+          <p>Earn KES 7,300 / day</p>
+        </div>
+        <button class="btn btn-sm" onclick="unlockTier(4, 1299)">Unlock 1299</button>
+      </div>
+    </div>
+
+    <!-- Available Clients Section -->
+    <div id="clientsSection" style="display:none; margin-top: 25px;">
+      <h3 style="font-size: 1rem; margin-bottom: 10px;">Available Foreigners to Chat</h3>
+      <div class="client-list" id="clientList"></div>
+    </div>
+
   </main>
 
   <script>
-    // Protect the dashboard: Check if user is logged in and active
-    (async () => {
+    let currentUser = null;
+
+    const clients = {
+      1: [ { name: "Emma (🇬🇧)", status: "Online" }, { name: "Liam (🇺🇸)", status: "Online" }, { name: "Olivia (🇨🇦)", status: "Away" } ],
+      2: [ { name: "Sophia (🇦🇺)", status: "Online" }, { name: "Noah (🇩🇪)", status: "Online" } ],
+      3: [ { name: "Isabella (🇫🇷)", status: "Online" }, { name: "James (🇮🇹)", status: "Online" } ],
+      4: [ { name: "Mia (🇯🇵)", status: "Online" }, { name: "William (🇪🇸)", status: "Online" } ]
+    };
+
+    async function loadDashboard() {
       const res = await fetch('/api/me');
       if (!res.ok) return location.href = '/login.html';
-      
       const me = await res.json();
+      if (me.status !== 'active') return location.href = '/pay.html';
       
-      // If they haven't paid, send them back to the pay page
-      if (me.status !== 'active') {
-        return location.href = '/pay.html';
-      }
-      
+      currentUser = me;
       document.getElementById('userName').textContent = me.name;
-    })();
+      
+      updateUI(me.tier || 0);
+    }
+
+    function updateUI(tier) {
+      const limits = { 0: 0, 1: 2500, 2: 3600, 3: 5200, 4: 7300 };
+      document.getElementById('dailyLimit').textContent = `KES ${limits[tier].toLocaleString()}.00`;
+
+      let availableClients = [];
+      
+      // Update Tier cards
+      for (let i = 1; i <= 4; i++) {
+        const card = document.getElementById(`tier-${i}`);
+        if (i <= tier) {
+          card.classList.remove('locked');
+          card.style.borderColor = 'var(--green)';
+          card.querySelector('button').style.display = 'none'; // Hide button if unlocked
+          availableClients = availableClients.concat(clients[i] || []);
+        }
+      }
+
+      // Show clients if they have at least Tier 1
+      if (tier > 0) {
+        document.getElementById('clientsSection').style.display = 'block';
+        const list = document.getElementById('clientList');
+        list.innerHTML = availableClients.map(c => `
+          <div class="client-item">
+            <span>${c.name}</span>
+            <span style="color: var(--green); font-size: 0.8rem;">${c.status}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function unlockTier(tierLevel, price) {
+      const code = prompt(`To unlock this tier, pay KES ${price} to LipaWin and enter your M-Pesa code below:`);
+      if (!code) return;
+
+      const res = await fetch('/api/unlock-tier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tier: tierLevel, code: code })
+      });
+      
+      const data = await res.json();
+      if (data.ok) {
+        alert('Tier unlocked successfully!');
+        loadDashboard(); // Refresh the page data
+      } else {
+        alert(data.error || 'Failed to unlock');
+      }
+    }
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       await fetch('/api/logout', { method: 'POST' });
       location.href = '/';
     });
+
+    loadDashboard();
   </script>
 </body>
 </html>
