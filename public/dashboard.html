@@ -6,18 +6,17 @@
   <title>Dashboard — Chart With Foreigners</title>
   <link rel="stylesheet" href="/style.css">
   <style>
-    .tier-card {
-      background: #0d1526; border: 1px solid #243149; border-radius: 10px;
-      padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
-    }
+    .tier-card { background: #0d1526; border: 1px solid #243149; border-radius: 10px; padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     .tier-card.locked { opacity: 0.8; }
     .tier-info h4 { margin: 0 0 5px 0; color: var(--text); }
     .tier-info p { margin: 0; font-size: 0.85rem; color: var(--muted); }
     .tier-price { font-size: 1.1rem; font-weight: bold; color: var(--green); margin-top: 4px; display: block;}
     .btn-sm { padding: 8px 12px; font-size: 0.85rem; width: auto; margin: 0; border-radius: 8px; }
     .client-list { margin-top: 15px; padding: 15px; background: rgba(34, 197, 94, 0.05); border: 1px solid rgba(34, 197, 94, 0.2); border-radius: 10px;}
-    .client-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #243149; }
+    .client-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #243149; }
     .client-item:last-child { border-bottom: none; }
+    .chat-btn { background: #25D366; color: #fff; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;}
+    .chat-btn:hover { background: #128C7E; }
   </style>
 </head>
 <body>
@@ -33,7 +32,7 @@
     </div>
 
     <h3 style="font-size: 1rem; margin-top: 20px;">Unlock Client Tiers</h3>
-    <p class="small muted" style="margin-bottom: 15px;">Choose a tier, make the payment, and enter your M-Pesa code to unlock the clients.</p>
+    <p class="small muted" style="margin-bottom: 15px;">Choose a tier, make the payment, and enter your M-Pesa code to instantly unlock the clients.</p>
     
     <div id="tiersContainer">
       <!-- Tier 1 -->
@@ -87,6 +86,9 @@
 
   <script>
     let currentUser = null;
+    
+    // YOUR WHATSAPP NUMBER
+    const WHATSAPP_NUMBER = "254115860616"; 
 
     const clients = {
       1: [ { name: "Emma (🇬🇧)", status: "Online" }, { name: "Liam (🇺🇸)", status: "Online" }, { name: "Olivia (🇨🇦)", status: "Away" } ],
@@ -118,7 +120,8 @@
         if (i <= tier) {
           card.classList.remove('locked');
           card.style.borderColor = 'var(--green)';
-          card.querySelector('button').style.display = 'none';
+          const btn = card.querySelector('button');
+          if(btn) btn.style.display = 'none';
           availableClients = availableClients.concat(clients[i] || []);
         }
       }
@@ -126,42 +129,51 @@
       if (tier > 0) {
         document.getElementById('clientsSection').style.display = 'block';
         const list = document.getElementById('clientList');
-        list.innerHTML = availableClients.map(c => `
-          <div class="client-item">
-            <span>${c.name}</span>
-            <span style="color: var(--green); font-size: 0.8rem;">${c.status}</span>
-          </div>
-        `).join('');
+        
+        // GENERATE CLIENT LIST WITH WHATSAPP LINK
+        list.innerHTML = availableClients.map(c => {
+          // Create a pre-filled message for WhatsApp
+          const message = encodeURIComponent(`Hello, I want to start chatting with ${c.name} from the Chart & Earn platform.`);
+          const whatsappLink = `https://wa.me/${WHATSAPP_NUMBER}?text=${message}`;
+          
+          return `
+            <div class="client-item">
+              <div>
+                <strong>${c.name}</strong><br>
+                <span style="color: var(--muted); font-size: 0.8rem;">${c.status}</span>
+              </div>
+              <a href="${whatsappLink}" target="_blank" class="chat-btn">
+                Chat on WhatsApp
+              </a>
+            </div>
+          `;
+        }).join('');
       }
     }
 
     async function unlockTier(tierLevel, paymentLink) {
-      // 1. Open the LipaWin payment link in a new tab
+      // 1. Open the LipaWin payment link
       window.open(paymentLink, '_blank');
       
-      // 2. Ask for the code after a slight delay so they can pay
-      setTimeout(() => {
+      // 2. Wait 1 second then ask for the code
+      setTimeout(async () => {
         const code = prompt("Payment page opened in a new tab.\n\nAfter paying, enter your M-Pesa transaction code here to unlock:");
         if (!code) return;
         
-        verifyCode(tierLevel, code);
+        const res = await fetch('/api/unlock-tier', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tier: tierLevel, code: code })
+        });
+        
+        const data = await res.json();
+        if (data.ok) {
+          alert('Success! Tier unlocked. Your new clients are now available.');
+          loadDashboard(); // Reload instantly to show clients
+        } else {
+          alert(data.error || 'Failed to unlock. Please check the code.');
+        }
       }, 1000);
-    }
-
-    async function verifyCode(tierLevel, code) {
-      const res = await fetch('/api/unlock-tier', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: tierLevel, code: code })
-      });
-      
-      const data = await res.json();
-      if (data.ok) {
-        alert('Success! Tier unlocked. Your new clients are now available.');
-        loadDashboard();
-      } else {
-        alert(data.error || 'Failed to unlock. Please check the code.');
-      }
     }
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
